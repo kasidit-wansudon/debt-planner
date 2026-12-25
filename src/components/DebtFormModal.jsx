@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from "react";
+import { useState } from "react";
+import { formatNumberInput, parseNumber } from "../utils/numberInput";
 
 const typeOptions = [
   "บัตรเครดิต",
@@ -11,17 +12,17 @@ const typeOptions = [
 ];
 
 export default function DebtFormModal({ closeModal, saveDebt, editDebt }) {
-  const [form, setForm] = useState({
-    name: "",
-    amount: "",
-    interestRate: "",
-    minPayment: "",
-    type: "บัตรเครดิต",
+  const [form, setForm] = useState(() => {
+    if (!editDebt) return { name: "", amount: "", interestRate: "", minPayment: "", type: "บัตรเครดิต" };
+    const { amount, interestRate, minPayment } = editDebt;
+    return {
+      ...editDebt,
+      amount: formatNumberInput(amount),
+      interestRate: formatNumberInput(interestRate),
+      minPayment: formatNumberInput(minPayment),
+    };
   });
-
-  useEffect(() => {
-    if (editDebt) setForm(editDebt);
-  }, [editDebt]);
+  const [error, setError] = useState("");
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -36,34 +37,23 @@ export default function DebtFormModal({ closeModal, saveDebt, editDebt }) {
   const handleSubmit = (e) => {
     e.preventDefault();
 
-    const parseNumber = (str) => parseFloat(String(str).replace(/,/g, "")) || 0;
-
     const validated = {
       ...form,
+      name: form.name.trim(),
       amount: parseNumber(form.amount),
       interestRate: parseNumber(form.interestRate),
       minPayment: parseNumber(form.minPayment),
     };
 
+    if (!validated.name) return setError("ใส่ชื่อหนี้ก่อน");
+    if (!(validated.amount > 0) || !(validated.minPayment > 0)) return setError("ยอดหนี้และยอดขั้นต่ำต้องมากกว่า 0");
+    if (validated.interestRate > 100) return setError("ดอกเบี้ยต่อปีต้องไม่เกิน 100%");
     saveDebt(validated);
-  };
-  const formatNumberInput = (value) => {
-    // ลบทุกตัวอักษรที่ไม่ใช่ 0-9 หรือ .
-    const cleanValue = value.replace(/[^0-9.]/g, "");
-
-    // แยก integer กับ decimal
-    const [intPart, decimalPart] = cleanValue.split(".");
-
-    const withCommas = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-
-    return decimalPart !== undefined
-      ? `${withCommas}.${decimalPart}`
-      : withCommas;
   };
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-40 flex justify-center items-center z-50 p-4 sm:p-0">
-      <div className="bg-white rounded-2xl w-full max-w-md p-6 shadow-xl ring-1 ring-gray-200">
+    <div className="fixed inset-0 bg-black/40 flex justify-center items-center z-50 p-4 sm:p-0">
+      <div role="dialog" aria-label={editDebt ? "แก้ไขหนี้" : "เพิ่มหนี้ใหม่"} className="bg-white rounded-2xl w-full max-w-md max-h-full overflow-y-auto p-6 shadow-xl ring-1 ring-gray-200">
         <h2 className="text-2xl font-semibold text-center text-blue-700 mb-6">
           {editDebt ? "✏️ แก้ไขหนี้" : "➕ เพิ่มหนี้ใหม่"}
         </h2>
@@ -81,7 +71,7 @@ export default function DebtFormModal({ closeModal, saveDebt, editDebt }) {
               name: "amount",
               type: "text",
               inputMode: "decimal",
-            }, // 👈 แก้จาก number เป็น text
+            },
             {
               label: "อัตราดอกเบี้ยต่อปี (%)",
               name: "interestRate",
@@ -96,31 +86,33 @@ export default function DebtFormModal({ closeModal, saveDebt, editDebt }) {
             },
           ].map((field) => (
             <div key={field.name}>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
+              <label htmlFor={field.name} className="block text-sm font-medium text-gray-700 mb-1">
                 {field.label}
               </label>
               <input
+                id={field.name}
                 type={field.type}
                 name={field.name}
                 required
                 value={form[field.name]}
                 onChange={handleChange}
-                inputMode={field.inputMode} // 👈 บอก browser ว่ารับเลข
-                className="w-full rounded-lg border-gray-300 focus:ring-2 focus:ring-blue-500 focus:outline-none shadow-sm px-3 py-2"
+                inputMode={field.inputMode}
+                className="w-full rounded-lg border border-gray-300 focus:ring-2 focus:ring-blue-500 focus:outline-none shadow-sm px-3 py-2"
                 placeholder={field.label}
               />
             </div>
           ))}
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
+            <label htmlFor="type" className="block text-sm font-medium text-gray-700 mb-1">
               ประเภทหนี้
             </label>
             <select
+              id="type"
               name="type"
               value={form.type}
               onChange={handleChange}
-              className="w-full rounded-lg border-gray-300 focus:ring-2 focus:ring-blue-500 focus:outline-none shadow-sm px-3 py-2"
+              className="w-full rounded-lg border border-gray-300 focus:ring-2 focus:ring-blue-500 focus:outline-none shadow-sm px-3 py-2"
             >
               {typeOptions.map((type) => (
                 <option key={type} value={type}>
@@ -129,6 +121,8 @@ export default function DebtFormModal({ closeModal, saveDebt, editDebt }) {
               ))}
             </select>
           </div>
+
+          {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
 
           <div className="flex justify-end gap-3 pt-4">
             <button

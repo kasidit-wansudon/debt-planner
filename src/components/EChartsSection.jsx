@@ -1,22 +1,24 @@
-import React from 'react'
-import ReactECharts from 'echarts-for-react'
-import { getChartData } from '../utils/calculatePlans'
+import ReactEChartsCore from 'echarts-for-react/lib/core'
+import * as echarts from 'echarts/core'
+import { LineChart, PieChart } from 'echarts/charts'
+import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components'
+import { CanvasRenderer } from 'echarts/renderers'
 
-export default function EChartsSection({ debts, planType, monthlyBudget }) {
-  const { pieData, lineData, stackedData } = getChartData(debts, planType, monthlyBudget)
+echarts.use([LineChart, PieChart, GridComponent, LegendComponent, TooltipComponent, CanvasRenderer])
 
+export default function EChartsSection({ pieData, lineData, stackedData }) {
   return (
     <div className="grid md:grid-cols-2 gap-8">
       <ChartCard title="🔍 สัดส่วนหนี้ตามประเภท">
-        <ReactECharts option={pieData} style={{ height: 300 }} />
+        <ReactEChartsCore echarts={echarts} notMerge option={pieData} style={{ height: 300 }} />
       </ChartCard>
 
       <ChartCard title="📉 แนวโน้มหนี้รวมรายเดือน">
-        <ReactECharts option={lineData} style={{ height: 300 }} />
+        <ReactEChartsCore echarts={echarts} notMerge option={lineData} style={{ height: 300 }} />
       </ChartCard>
 
       <ChartCard title="💥 เงินต้น VS ดอกเบี้ย (ต่อเดือน)" className="md:col-span-2">
-        <ReactECharts option={stackedData} style={{ height: 400 }} />
+        <ReactEChartsCore echarts={echarts} notMerge option={stackedData} style={{ height: 400 }} />
       </ChartCard>
     </div>
   )

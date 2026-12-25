@@ -1,13 +1,37 @@
-# React + Vite
+# Debt Planner
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+A Thai planner for paying off debts: enter each debt with its rate and minimum payment, compare paying only the minimum
+with a fixed monthly budget, and see the months, the interest and the balance over time. Started in July 2025 as a
+learning project.
 
-Currently, two official plugins are available:
+Live: <https://debt-planner-oak.vercel.app>
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+Everything runs in the browser and is saved there (local storage). There are no accounts and nothing is sent anywhere.
+Another browser or device starts empty.
 
-## Expanding the ESLint configuration
+## How it calculates
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
-# debt-planner
+- Interest is charged once a month: balance × yearly rate / 12. Unpaid interest is added to the balance.
+- **Minimum plan:** every debt gets its own minimum. Money freed by a paid debt is not used.
+- **Accelerated plan:** the whole budget is used every month. After the minimums the rest goes to one debt:
+  highest rate first (avalanche), smallest balance first (snowball), or your own order.
+- A debt that is still open after 50 years is reported as never paid.
+
+Banks calculate by day and add fees, so real figures differ. This is an estimate, not financial advice.
+
+## Run
+
+Node 20.19 or newer. React, Vite, Tailwind CSS, ECharts.
+
+```bash
+npm ci
+npm run dev     # http://localhost:5173
+npm test        # the rules in src/utils
+npm run lint
+npm run build   # writes dist/
+```
+
+A push to `main` publishes through Vercel.
+
+`backend/` once held a server with accounts. It stored passwords as plain text and did not check who asked for the data,
+so it was retired in December 2026. What is left only answers "410 Gone", for places where it is still deployed.

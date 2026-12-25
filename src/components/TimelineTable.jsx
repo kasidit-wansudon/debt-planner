@@ -1,48 +1,40 @@
-import React from 'react'
-import { getMonthlySchedule } from '../utils/calculatePlans'
+import { useState } from 'react'
 
-export default function TimelineTable({ debts, planType, monthlyBudget }) {
-  const schedule = getMonthlySchedule(debts, planType, monthlyBudget)
+const FIRST = 24
 
-  if (!schedule.length) {
-    return (
-      <div className="bg-yellow-100 text-yellow-700 p-4 rounded-xl mt-4">
-        ไม่มีข้อมูลการชำระหนี้ กรุณากรอกหนี้และยอดชำระรายเดือน
-      </div>
-    )
-  }
-
-  const hasWarning = schedule.some(item => item.totalPayment < item.interest)
+export default function TimelineTable({ schedule }) {
+  const [showAll, setShowAll] = useState(false)
+  const rows = showAll ? schedule : schedule.slice(0, FIRST)
+  const money = (n) => `${Math.round(n).toLocaleString()} บาท`
 
   return (
-    <div className="overflow-x-auto mt-6">
-      <table className="min-w-full border text-sm bg-white rounded-xl shadow">
-        <thead>
-          <tr className="bg-gray-100 text-left">
-            <th className="py-2 px-4">เดือนที่</th>
-            <th className="py-2 px-4">ยอดชำระรวม</th>
-            <th className="py-2 px-4">ดอกเบี้ย</th>
-            <th className="py-2 px-4">เงินต้น</th>
-            <th className="py-2 px-4">ยอดหนี้คงเหลือ</th>
-          </tr>
-        </thead>
-        <tbody>
-          {schedule.map((item, idx) => (
-            <tr key={idx} className="border-t">
-              <td className="py-2 px-4">{idx + 1}</td>
-              <td className="py-2 px-4">{item.totalPayment.toLocaleString()} บาท</td>
-              <td className="py-2 px-4 text-red-500">{item.interest.toLocaleString()} บาท</td>
-              <td className="py-2 px-4">{item.principal.toLocaleString()} บาท</td>
-              <td className="py-2 px-4">{item.remaining.toLocaleString()} บาท</td>
+    <div>
+      <div className="overflow-x-auto rounded-xl shadow">
+        <table className="min-w-full border text-sm bg-white whitespace-nowrap">
+          <thead>
+            <tr className="bg-gray-100 text-left">
+              {['เดือนที่', 'ยอดชำระรวม', 'ดอกเบี้ย', 'เงินต้น', 'ยอดหนี้คงเหลือ'].map((title) => (
+                <th key={title} className="py-2 px-4">{title}</th>
+              ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
-
-      {hasWarning && (
-        <div className="text-red-600 mt-3 text-sm font-medium">
-          ⚠️ ยอดชำระปัจจุบันไม่เพียงพอในการชำระดอกเบี้ย หนี้จะไม่หมด!
-        </div>
+          </thead>
+          <tbody>
+            {rows.map((item, idx) => (
+              <tr key={idx} className="border-t">
+                <td className="py-2 px-4">{idx + 1}</td>
+                <td className="py-2 px-4">{money(item.totalPayment)}</td>
+                <td className="py-2 px-4 text-red-500">{money(item.interest)}</td>
+                <td className="py-2 px-4">{money(item.principal)}</td>
+                <td className="py-2 px-4">{money(item.remaining)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {schedule.length > FIRST && (
+        <button type="button" className="mt-3 text-sm text-blue-600 hover:underline" onClick={() => setShowAll(!showAll)}>
+          {showAll ? 'ย่อตาราง' : `ดูทั้ง ${schedule.length} เดือน`}
+        </button>
       )}
     </div>
   )

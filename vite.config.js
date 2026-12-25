@@ -1,13 +1,8 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
-// https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
-  server: {
-    proxy: {
-      '/api': 'https://debt-planner.onrender.com',
-      // '/api': 'http://localhost:3000',
-    },
-  },
+  // The chart library is most of it and is needed on the first screen.
+  build: { chunkSizeWarningLimit: 800 },
 })

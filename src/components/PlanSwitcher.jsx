@@ -1,134 +1,81 @@
-import React, { useState, useEffect } from "react";
-import Toast from "./Toast"; // ✅ import toast
+import { useState } from 'react'
+import Toast from './Toast'
+import { STRATEGIES } from '../utils/calculatePlans'
+import { formatNumberInput, parseNumber } from '../utils/numberInput'
 
 export default function PlanSwitcher({
   planType,
   setPlanType,
   monthlyBudget,
   setMonthlyBudget,
+  strategy,
+  setStrategy,
   minMonthlyBudget = 0,
-  debts,
 }) {
-  const [inputBudget, setInputBudget] = useState(String(monthlyBudget));
-  const [toast, setToast] = useState(null);
-  const [toastSuccess, setToastSuccess] = useState(null);
+  const [inputBudget, setInputBudget] = useState(formatNumberInput(monthlyBudget))
+  const [toast, setToast] = useState(null)
 
-  useEffect(() => {
-    setInputBudget(String(monthlyBudget));
-  }, [monthlyBudget]);
-
-  const handlePlanChange = (type) => {
-    setPlanType(type);
-  };
-
-  const handleBudgetChange = (e) => {
-    const value = e.target.value;
-    const formatted = formatNumberInput(value);
-    setInputBudget(formatted);
-  };
-
-  const formatNumberInput = (value) => {
-    const clean = value.replace(/[^0-9.]/g, "");
-    const [intPart, decimalPart] = clean.split(".");
-    const withCommas = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-    return decimalPart !== undefined
-      ? `${withCommas}.${decimalPart}`
-      : withCommas;
-  };
-
-  const handleConfirmBudget = async () => {
-    const numeric = parseFloat(String(inputBudget).replace(/,/g, ""));
-
-    if (isNaN(numeric)) return;
-
-    if (numeric < minMonthlyBudget) {
-      setToast(
-        `กรุณากรอกยอดที่ต้องการจ่ายมากกว่าหรือเท่ากับ ${minMonthlyBudget.toLocaleString()} บาท`
-      );
-      return;
+  const handleSubmit = (e) => {
+    e.preventDefault()
+    const budget = parseNumber(inputBudget)
+    if (budget < minMonthlyBudget) {
+      setToast({ type: 'error', message: `ต้องไม่น้อยกว่ายอดขั้นต่ำรวม ${minMonthlyBudget.toLocaleString()} บาท` })
+      return
     }
+    setMonthlyBudget(budget)
+    setToast({ type: 'success', message: '💾 บันทึกยอดจ่ายต่อเดือนแล้ว' })
+  }
 
-    // 💾 set state
-    setMonthlyBudget(numeric);
-
-    // ✅ save ไป backend
-    const user = JSON.parse(localStorage.getItem("user"));
-    if (!user) return;
-
-    try {
-      await fetch("https://debt-planner.onrender.com/api/user-data", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          user_id: user.id,
-          debts,
-          monthly_budget: numeric,
-        }),
-      });
-      setToastSuccess("💾 บันทึก budget สำเร็จ");
-    } catch (err) {
-      console.error("❌ บันทึก budget ล้มเหลว:", err);
-    }
-  };
-  
-  const handleKeyDown = (e) => {
-    if (e.key === "Enter") {
-      handleConfirmBudget();
-    }
-  };
+  const tab = (type, color, label) => (
+    <button
+      type="button"
+      aria-pressed={planType === type}
+      onClick={() => setPlanType(type)}
+      className={`px-4 py-2 rounded-md border ${
+        planType === type ? `${color} text-white` : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+      }`}
+    >
+      {label}
+    </button>
+  )
 
   return (
-    <div className="bg-white shadow-md rounded-xl p-4 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-      <div className="flex gap-2">
-        <button
-          onClick={() => handlePlanChange("minimum")}
-          className={`px-4 py-2 rounded-md border ${
-            planType === "minimum"
-              ? "bg-blue-600 text-white"
-              : "bg-gray-100 text-gray-700 hover:bg-gray-200"
-          }`}
-        >
-          💳 แผนชำระขั้นต่ำ
-        </button>
-        <button
-          onClick={() => handlePlanChange("accelerated")}
-          className={`px-4 py-2 rounded-md border ${
-            planType === "accelerated"
-              ? "bg-green-600 text-white"
-              : "bg-gray-100 text-gray-700 hover:bg-gray-200"
-          }`}
-        >
-          ⚡ แผนเร่งรัด
-        </button>
+    <div className="bg-white shadow-md rounded-xl p-4 flex flex-col gap-4">
+      <div className="flex flex-wrap gap-2">
+        {tab('minimum', 'bg-blue-600', '💳 แผนชำระขั้นต่ำ')}
+        {tab('accelerated', 'bg-green-600', '⚡ แผนเร่งรัด')}
       </div>
 
-      {planType === "accelerated" && (
-        <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2">
-          <label className="text-sm font-medium">
-            💸 ยอดที่ต้องการจ่ายต่อเดือน:
+      {planType === 'accelerated' && (
+        <form className="flex flex-col sm:flex-row sm:flex-wrap sm:items-end gap-3" onSubmit={handleSubmit}>
+          <label className="text-sm font-medium flex flex-col gap-1">
+            💸 ยอดที่จ่ายได้ต่อเดือน (บาท)
+            <input
+              type="text"
+              inputMode="decimal"
+              value={inputBudget}
+              onChange={(e) => setInputBudget(formatNumberInput(e.target.value))}
+              className="h-10 rounded-md border border-gray-300 focus:ring-2 focus:ring-green-500 focus:outline-none px-3 text-base"
+            />
           </label>
-
-          <input
-            type="text"
-            inputMode="decimal"
-            value={inputBudget}
-            onChange={handleBudgetChange}
-            className="w-40 h-10 rounded-md border-gray-300 focus:ring-2 focus:ring-green-500 focus:outline-none shadow-sm px-3"
-            placeholder="บาท"
-            min={minMonthlyBudget}
-            onKeyDown={handleKeyDown}
-          />
-
-          <button
-            onClick={handleConfirmBudget}
-            className="h-10 inline-flex items-center gap-2 px-4 bg-green-600 text-white rounded-md shadow-md hover:bg-green-700 transition"
-          >
-            ✅ <span className="font-medium">ยืนยัน</span>
+          <button type="submit" className="h-10 px-4 bg-green-600 text-white font-medium rounded-md shadow-md hover:bg-green-700 transition">
+            ✅ ยืนยัน
           </button>
-        </div>
+          <label className="text-sm font-medium flex flex-col gap-1">
+            🎯 โปะก้อนไหนก่อน
+            <select
+              value={strategy}
+              onChange={(e) => setStrategy(e.target.value)}
+              className="h-10 rounded-md border border-gray-300 bg-white px-3 text-base"
+            >
+              {Object.entries(STRATEGIES).map(([key, label]) => (
+                <option key={key} value={key}>{label}</option>
+              ))}
+            </select>
+          </label>
+        </form>
       )}
-      {toast && <Toast message={toast} onClose={() => setToast(null)} />}
-      {toastSuccess && <Toast message={toastSuccess} onClose={() => setToastSuccess(null)} type="success"/>}
+      {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
     </div>
-  );
+  )
 }

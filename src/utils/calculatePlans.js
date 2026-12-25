@@ -1,177 +1,109 @@
-// ฟังก์ชันรวมเพื่อคำนวณแผนการชำระหนี้ทั้งหมด
+// Repayment simulation. Interest is charged once a month on the balance: rate / 12.
 
-export function calculatePlanSummary(debts, planType, monthlyBudget) {
-  const debtCount = debts.length
-  const totalDebt = debts.reduce((sum, d) => sum + d.amount, 0)
-  const totalMinPayment = debts.reduce((sum, d) => sum + d.minPayment, 0)
+export const MAX_MONTHS = 600
 
-  const { totalInterest, monthsToPayOff } = simulateSchedule(debts, planType, monthlyBudget)
-
-  const { totalInterest: minInterest, monthsToPayOff: minMonths } =
-    simulateSchedule(debts, 'minimum', monthlyBudget)
-
-  const savedInterest = Math.max(minInterest - totalInterest, 0)
-  const fasterMonths = Math.max(minMonths - monthsToPayOff, 0)
-
-  const highestInterestDebt = debts.reduce((max, d) => (d.interestRate > (max?.interestRate || 0) ? d : max), null)
-  const largestDebt = debts.reduce((max, d) => (d.amount > (max?.amount || 0) ? d : max), null)
-  const averageInterest = debts.length
-    ? debts.reduce((sum, d) => sum + d.interestRate, 0) / debts.length
-    : 0
-
-  return {
-    debtCount,
-    totalDebt,
-    totalMinPayment,
-    totalInterest,
-    monthsToPayOff,
-    savedInterest,
-    fasterMonths,
-    highestInterestDebt,
-    largestDebt,
-    averageInterest,
-  }
+export const STRATEGIES = {
+  avalanche: 'ดอกเบี้ยสูงสุดก่อน (Avalanche)',
+  snowball: 'ก้อนเล็กสุดก่อน (Snowball)',
+  manual: 'ตามลำดับที่เรียงเอง',
 }
 
-export function getMonthlySchedule(debts, planType, monthlyBudget) {
-  const { schedule } = simulateSchedule(debts, planType, monthlyBudget)
-  return schedule
+const CENT = 0.005
+
+function byStrategy(debts, strategy) {
+  const order = [...debts]
+  if (strategy === 'avalanche') order.sort((a, b) => b.interestRate - a.interestRate || a.amount - b.amount)
+  if (strategy === 'snowball') order.sort((a, b) => a.amount - b.amount || b.interestRate - a.interestRate)
+  return order
 }
 
-export function getChartData(debts, planType, monthlyBudget) {
-  const schedule = getMonthlySchedule(debts, planType, monthlyBudget)
-
-  // 1. Pie Chart by Type
-  const typeMap = {}
-  debts.forEach((d) => {
-    typeMap[d.type] = (typeMap[d.type] || 0) + d.amount
-  })
-  const pieData = {
-    tooltip: { trigger: 'item' },
-    series: [
-      {
-        type: 'pie',
-        radius: '60%',
-        data: Object.entries(typeMap).map(([type, value]) => ({
-          name: type,
-          value,
-        })),
-      },
-    ],
-  }
-
-  // 2. Line Chart: total debt
-  const lineData = {
-    tooltip: { trigger: 'axis' },
-    xAxis: { type: 'category', data: schedule.map((_, i) => `เดือน ${i + 1}`) },
-    yAxis: { type: 'value' },
-    series: [
-      {
-        name: 'ยอดหนี้รวม',
-        type: 'line',
-        data: schedule.map((s) => s.remaining),
-        smooth: true,
-      },
-    ],
-  }
-
-  // 3. Stacked Area Chart
-  const stackedData = {
-    tooltip: { trigger: 'axis' },
-    xAxis: { type: 'category', data: schedule.map((_, i) => `เดือน ${i + 1}`) },
-    yAxis: { type: 'value' },
-    series: [
-      {
-        name: 'ดอกเบี้ย',
-        type: 'line',
-        stack: 'Total',
-        areaStyle: {},
-        data: schedule.map((s) => s.interest),
-      },
-      {
-        name: 'เงินต้น',
-        type: 'line',
-        stack: 'Total',
-        areaStyle: {},
-        data: schedule.map((s) => s.principal),
-      },
-    ],
-  }
-
-  return { pieData, lineData, stackedData }
-}
-
-// Core: จำลองตารางจ่ายหนี้ตามแผน
-function simulateSchedule(debts, planType, monthlyBudget) {
-  const cloneDebts = debts.map((d) => ({ ...d }))
+// 'minimum': every debt gets its own minimum, money freed by a paid debt is not used.
+// 'accelerated': the whole budget is used every month, the rest goes to the first debt of the strategy.
+export function simulate(debts, { planType = 'minimum', monthlyBudget = 0, strategy = 'avalanche' } = {}) {
+  const open = byStrategy(debts, strategy).map((d) => ({ ...d, balance: d.amount }))
+  const totalMin = debts.reduce((sum, d) => sum + d.minPayment, 0)
+  const budget = Math.max(monthlyBudget, totalMin)
   const schedule = []
-
-  const totalMinPayment = cloneDebts.reduce((sum, d) => sum + d.minPayment, 0)
-  const monthlyPay = planType === 'accelerated'
-    ? Math.max(monthlyBudget, totalMinPayment)
-    : totalMinPayment
-
   let totalInterest = 0
-  let month = 0
 
-  while (cloneDebts.some((d) => d.amount > 0) && month < 600) {
-    month++
-    let monthInterest = 0
-    let monthPrincipal = 0
-
-    // คำนวณดอกเบี้ยของแต่ละหนี้
-    cloneDebts.forEach((d) => {
-      if (d.amount <= 0) return
-      d.monthlyInterest = d.amount * (d.interestRate / 100 / 12)
-    })
-
-    // เรียงลำดับตาม snowball/avalanche (ตามที่ผู้ใช้เรียงไว้แล้ว)
-    const sortedDebts = cloneDebts.slice().sort((a, b) => debts.findIndex(d => d.id === a.id) - debts.findIndex(d => d.id === b.id))
-
-    let remainingBudget = monthlyPay
-
-    // จ่ายขั้นต่ำก่อน
-    sortedDebts.forEach((d) => {
-      if (d.amount <= 0) return
-      const pay = Math.min(d.minPayment, d.amount + d.monthlyInterest)
-      d.paymentThisRound = pay
-      remainingBudget -= pay
-    })
-
-    // โปะหนี้ก้อนบนสุด (ตามลำดับ)
-    for (let d of sortedDebts) {
-      if (remainingBudget <= 0 || d.amount <= 0) continue
-      const extra = Math.min(remainingBudget, d.amount)
-      d.paymentThisRound += extra
-      remainingBudget -= extra
+  while (open.some((d) => d.balance > CENT) && schedule.length < MAX_MONTHS) {
+    let interest = 0
+    let paid = 0
+    const pay = (d, limit) => {
+      const amount = Math.min(limit, d.balance)
+      d.balance -= amount
+      paid += amount
     }
 
-    // จ่ายหนี้และเก็บข้อมูล
-    let totalRemaining = 0
-    sortedDebts.forEach((d) => {
-      if (d.amount <= 0) return
-      const interest = d.monthlyInterest
-      const principal = Math.max(d.paymentThisRound - interest, 0)
-      d.amount = Math.max(d.amount - principal, 0)
+    for (const d of open) {
+      if (d.balance <= CENT) continue
+      const charge = d.balance * (d.interestRate / 1200)
+      d.balance += charge
+      interest += charge
+    }
+    for (const d of open) pay(d, d.minPayment)
+    if (planType === 'accelerated') for (const d of open) pay(d, Math.max(budget - paid, 0))
 
-      monthInterest += interest
-      monthPrincipal += principal
-      totalRemaining += d.amount
-    })
-
-    schedule.push({
-      totalPayment: monthlyPay,
-      interest: Math.round(monthInterest),
-      principal: Math.round(monthPrincipal),
-      remaining: Math.round(totalRemaining),
-    })
-
-    totalInterest += monthInterest
+    const remaining = open.reduce((sum, d) => sum + d.balance, 0)
+    totalInterest += interest
+    schedule.push({ totalPayment: paid, interest, principal: paid - interest, remaining })
   }
 
+  const neverPaid = open.filter((d) => d.balance > CENT).map((d) => d.name)
+  const paidOff = neverPaid.length === 0
+  // A debt that only grows is shown for five years, that is enough to see it.
+  return { schedule: paidOff ? schedule : schedule.slice(0, 60), totalInterest, months: schedule.length, paidOff, neverPaid }
+}
+
+export function calculatePlanSummary(debts, options) {
+  const plan = simulate(debts, options)
+  const minimum = simulate(debts, { planType: 'minimum' })
+  const totalDebt = debts.reduce((sum, d) => sum + d.amount, 0)
+  const comparable = plan.paidOff && minimum.paidOff
+  const largestBy = (key) => debts.reduce((max, d) => (!max || d[key] > max[key] ? d : max), null)
+
   return {
-    schedule,
-    totalInterest: Math.round(totalInterest),
-    monthsToPayOff: month,
+    ...plan,
+    debtCount: debts.length,
+    totalDebt,
+    totalMinPayment: debts.reduce((sum, d) => sum + d.minPayment, 0),
+    minimumPaidOff: minimum.paidOff,
+    savedInterest: comparable ? minimum.totalInterest - plan.totalInterest : null,
+    fasterMonths: comparable ? minimum.months - plan.months : null,
+    highestInterestDebt: largestBy('interestRate'),
+    largestDebt: largestBy('amount'),
+    // Weighted by balance: 1,000 baht at 25% matter less than 1,000,000 at 5%.
+    averageInterest: totalDebt ? debts.reduce((sum, d) => sum + d.interestRate * d.amount, 0) / totalDebt : 0,
+  }
+}
+
+export function getChartData(debts, options) {
+  const { schedule } = simulate(debts, options)
+  const byType = {}
+  for (const d of debts) byType[d.type] = (byType[d.type] || 0) + d.amount
+
+  const months = schedule.map((_, i) => `เดือน ${i + 1}`)
+  const axes = {
+    tooltip: { trigger: 'axis', valueFormatter: (v) => `${Number(v).toLocaleString()} บาท` },
+    grid: { left: 8, right: 16, top: 40, bottom: 8, containLabel: true },
+    xAxis: { type: 'category', data: months },
+    yAxis: { type: 'value' },
+  }
+  const line = (name, key, extra) => ({ name, type: 'line', showSymbol: false, data: schedule.map((s) => Math.round(s[key])), ...extra })
+
+  return {
+    pieData: {
+      tooltip: { trigger: 'item' },
+      series: [{ type: 'pie', radius: '60%', data: Object.entries(byType).map(([name, value]) => ({ name, value })) }],
+    },
+    lineData: { ...axes, series: [line('ยอดหนี้รวม', 'remaining')] },
+    stackedData: {
+      ...axes,
+      legend: { top: 0 },
+      series: [
+        line('ดอกเบี้ย', 'interest', { stack: 'total', areaStyle: {} }),
+        line('เงินต้น', 'principal', { stack: 'total', areaStyle: {} }),
+      ],
+    },
   }
 }
